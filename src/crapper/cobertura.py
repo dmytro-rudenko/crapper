@@ -1,4 +1,4 @@
-"""Cobertura line/branch coverage from Coverlet and dotnet-coverage.
+"""Cobertura line/branch coverage from Coverlet, dotnet-coverage and kcov (bash).
 
 Only class-level line tables count. Method tables repeat those lines and must
 not inflate coverage. Across classes/runs, line hits are unioned; aggregated

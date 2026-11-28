@@ -281,3 +281,18 @@ def test_an_unreadable_report_is_named_and_skipped(tmp_path, capsys):
     warnings = [line for line in capsys.readouterr().err.splitlines() if "unreadable" in line]
     assert len(warnings) == 1
     assert warnings[0].startswith(f"bash coverage: unreadable {bad} (") and warnings[0].endswith(")")
+
+
+def test_a_stale_unavailable_marker_yields_to_a_real_report(tmp_path, capsys):
+    root = _project(tmp_path)
+    bash = root / "target" / "coverage" / "bash"
+    report = bash / "0" / "run-0.sh" / "cobertura.xml"
+    report.parent.mkdir(parents=True)
+    report.write_text(_cobertura(root))
+    (bash / "unavailable").write_text("")
+
+    assert run(["--root", str(root), "--use-existing-coverage", str(root / "tool.sh")]) == 0
+
+    row = _row(capsys.readouterr().out, "f")
+    assert "100.0%" in row
+    assert "N/A" not in row

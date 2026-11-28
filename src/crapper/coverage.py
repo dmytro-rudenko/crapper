@@ -1,8 +1,9 @@
-"""Load Cloverage, LCOV, JaCoCo, Go, and Swift coverage profiles.
+"""Load Cloverage, LCOV, JaCoCo, Go, Swift, and Bash (kcov Cobertura) coverage.
 
 Clojure prefers Cloverage's per-line form counts, then LCOV. Java uses JaCoCo
-instruction counters. Go uses statement profiles. LCOV scores a function by
-its BRDA branch records when it has any, and by line hits otherwise.
+instruction counters. Go uses statement profiles. Bash uses the line tables of
+kcov's Cobertura reports, skipping the lines of nested functions. LCOV scores a
+function by its BRDA branch records when it has any, and by line hits otherwise.
 `percent_for` returns None when the file is absent; analysis turns that into 0%.
 """
 
@@ -960,13 +961,15 @@ def _merge_cobertura(root: Path) -> dict[str, FileCoverage]:
 def load_bundle(root: Path) -> CoverageBundle:
     go_profile = _merge_go(root)
     jacoco = _merge_jacoco(root)
+    cobertura = _merge_cobertura(root)
+    marker = root / "target" / "coverage" / "bash" / "unavailable"
     return CoverageBundle(
         lcov=_merge_lcov(root),
         go_profile=go_profile or None,
         jacoco=jacoco or None,
         form_html=_merge_forms(root),
         swift=_merge_swift(root),
-        cobertura=_merge_cobertura(root),
-        bash_unavailable=(root / "target" / "coverage" / "bash" / "unavailable").exists(),
+        cobertura=cobertura,
+        bash_unavailable=marker.exists() and not cobertura,
         root=root,
     )

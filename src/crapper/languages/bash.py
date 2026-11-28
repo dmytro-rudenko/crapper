@@ -1,7 +1,9 @@
 """Bash functions, the `<main>` unit, and cyclomatic complexity.
 
 Each `function_definition` is a unit. Code outside functions is one more unit,
-`<main>`, that spans the whole file and lists the top-level functions as holes.
+`<main>`, that spans the whole file. Each unit lists as holes the functions
+defined directly inside it, at any depth of `if`, `case` or loops but not inside
+another function.
 
 Decisions are `if`, `elif`, `for`, `for ((...))`, `while`, `until`, each case
 item, `?:`, a `&&` or `||` between commands or inside `[[ ]]`, and `-a` / `-o`
@@ -46,6 +48,20 @@ def _skip(node) -> bool:
     return node.type == "function_definition"
 
 
+def _holes(unit) -> tuple[tuple[int, int], ...]:
+    """Line spans of the functions defined directly inside `unit`, not deeper ones."""
+
+    found = []
+    stack = list(reversed(unit.children))
+    while stack:
+        current = stack.pop()
+        if current.type == "function_definition":
+            found.append((start_line(current), end_line(current)))
+            continue
+        stack.extend(reversed(current.children))
+    return tuple(found)
+
+
 def _namespace(path: str, source_root: str | None) -> str:
     relative = strip_root(path.replace("\\", "/"), source_root)
     for suffix in _SUFFIXES:
@@ -77,6 +93,7 @@ def functions_in_source(
                 language="bash",
                 start_byte=node.start_byte,
                 end_byte=node.end_byte,
+                holes=_holes(body),
             )
         )
     top_level = root.named_children
@@ -93,11 +110,7 @@ def functions_in_source(
                 language="bash",
                 start_byte=0,
                 end_byte=len(data),
-                holes=tuple(
-                    (start_line(n), end_line(n))
-                    for n in top_level
-                    if n.type == "function_definition"
-                ),
+                holes=_holes(root),
             )
         )
     return units

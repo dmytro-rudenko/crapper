@@ -159,6 +159,19 @@ def test_main_holes_are_the_top_level_functions_only():
     assert main.holes == ((1, 3), (5, 5))
 
 
+def test_a_function_defined_inside_a_top_level_if_is_a_hole_of_main():
+    source = "if :; then\n  f() {\n    :\n  }\nfi\n"
+    assert _by_name(source)["<main>"].holes == ((2, 4),)
+
+
+def test_a_function_lists_its_directly_nested_functions_as_holes():
+    source = "outer() {\n  inner() {\n    deep() { :; }\n  }\n  echo x\n}\necho hi\n"
+    by_name = _by_name(source)
+    assert by_name["outer"].holes == ((2, 4),)
+    assert by_name["inner"].holes == ((3, 3),)
+    assert by_name["<main>"].holes == ((1, 6),)
+
+
 def test_a_function_has_no_holes():
     assert _by_name("f() { :; }\necho hi\n")["f"].holes == ()
 
