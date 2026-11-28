@@ -17,6 +17,9 @@ class Function:
     # Mutator uses the span to give a nested handler the sites inside it.
     start_byte: int = -1
     end_byte: int = -1
+    # Line ranges (start, end) inside the unit that belong to other units.
+    # Bash `<main>` lists its top-level functions here.
+    holes: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True)

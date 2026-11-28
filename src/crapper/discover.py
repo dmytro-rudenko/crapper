@@ -21,6 +21,8 @@ EXTENSIONS = {
     ".rs": "rust",
     ".py": "python",
     ".swift": "swift",
+    ".sh": "bash",
+    ".bash": "bash",
 }
 
 SKIP_DIRS = {
@@ -70,6 +72,19 @@ JS_TEST_SUFFIXES = (
 )
 
 
+_BASH_SUFFIXES = (".sh", ".bash")
+
+
+def is_bash_test(name: str) -> bool:
+    if name.endswith(".bats"):
+        return True
+    for suffix in _BASH_SUFFIXES:
+        if name.endswith(suffix):
+            stem = name[: -len(suffix)]
+            return stem.endswith(".test") or stem.endswith("_test") or name.startswith("test_")
+    return False
+
+
 def language_of(path: str | Path) -> str | None:
     file_path = Path(path)
     name = file_path.name
@@ -103,6 +118,8 @@ def is_test_file(path: str | Path) -> bool:
         return True
     if _swift_test(file_path):
         return True
+    if is_bash_test(name):
+        return True
     return any(part in TEST_DIRS for part in file_path.parts)
 
 
@@ -122,6 +139,16 @@ def _walk(root: Path) -> list[Path]:
                 continue
             found.append(path)
     return found
+
+
+def bash_tests(root: Path) -> list[Path]:
+    """Bash test files under `root`. `TEST_DIRS` are searched; hidden and skipped dirs are not."""
+
+    found: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
+        found.extend(Path(dirpath) / name for name in filenames if is_bash_test(name))
+    return sorted({path.resolve() for path in found}, key=lambda path: path.as_posix())
 
 
 def iter_source_files(roots: list[Path]) -> list[Path]:
