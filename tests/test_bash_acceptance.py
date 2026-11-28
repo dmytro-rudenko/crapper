@@ -16,7 +16,9 @@ helper() {
     echo big
   fi
 }
-_private() { return 0; }
+_private() {
+  return 0
+}
 case "${1:-}" in
   a) helper 2 x ;;
   *) echo none ;;
@@ -54,8 +56,8 @@ def test_bash_functions_and_main_unit():
     assert by_name["_private"].complexity == 1
     main = by_name["<main>"]
     assert main.complexity == 3
-    assert (main.start_line, main.end_line) == (1, 11)
-    assert main.holes == ((2, 6), (7, 7))
+    assert (main.start_line, main.end_line) == (1, 13)
+    assert main.holes == ((2, 6), (7, 9))
     assert all(fn.language == "bash" for fn in functions)
 
 
@@ -109,3 +111,4 @@ def test_bash_project_files_keep_their_mode(tmp_path, monkeypatch):
     (tmp_path / "tool.test.sh").chmod(0o644)
     run(["--root", str(tmp_path), str(tmp_path / "tool.sh")])
     assert (tmp_path / "tool.test.sh").stat().st_mode & 0o777 == 0o644
+    assert (tmp_path / "tool.sh").stat().st_mode & 0o777 == 0o644
