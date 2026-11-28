@@ -109,6 +109,7 @@ def test_bash_project_files_keep_their_mode(tmp_path, monkeypatch):
     monkeypatch.setenv("KCOV", KCOV)
     _project(tmp_path)
     (tmp_path / "tool.test.sh").chmod(0o644)
+    (tmp_path / "tool.sh").chmod(0o644)
     run(["--root", str(tmp_path), str(tmp_path / "tool.sh")])
     assert (tmp_path / "tool.test.sh").stat().st_mode & 0o777 == 0o644
     assert (tmp_path / "tool.sh").stat().st_mode & 0o777 == 0o644
