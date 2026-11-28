@@ -7,13 +7,14 @@ tool, or a failed run, scores its functions at 0%.
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from crapper.discover import is_test_file, language_of
+from crapper.discover import bash_tests, is_test_file, language_of
 
 _MAVEN = [
     "mvn",
@@ -75,7 +76,7 @@ def _remove_file(path: Path) -> None:
         path.unlink()
 
 
-_COVERAGE_DIRS = {"typescript", "rust", "go", "python"}
+_COVERAGE_DIRS = {"typescript", "rust", "go", "python", "bash"}
 
 
 def _outside_language_dirs(coverage: Path, path: Path) -> bool:
@@ -890,6 +891,38 @@ def _cover_rust(root: Path, files: list[Path]) -> None:
             _warn(f"Rust coverage exited {code} in {module}. Rust coverage will score 0%.")
 
 
+def kcov_path() -> str | None:
+    return os.environ.get("KCOV") or shutil.which("kcov")
+
+
+def _cover_bash(root: Path, files: list[Path]) -> None:
+    out = root / "target" / "coverage" / "bash"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    kcov = kcov_path()
+    if kcov is None:
+        (out / "unavailable").write_text("kcov not found\n")
+        print("bash coverage: unavailable (kcov not found)")
+        return
+    for index, test in enumerate(bash_tests(root)):
+        relative = test.relative_to(root.resolve()).as_posix()
+        runner = "bash"
+        if test.suffix == ".bats":
+            if shutil.which("bats") is None:
+                print(f"bash coverage: skipped {relative} (bats not found)")
+                continue
+            runner = "bats"
+        wrapper = out / f"run-{index}.sh"
+        wrapper.write_text(f"#!/usr/bin/env bash\nexec {runner} {shlex.quote(str(test))}\n")
+        wrapper.chmod(0o755)
+        command = [kcov, f"--include-path={root.resolve()}",
+                   f"--exclude-path={(root / 'target').resolve()}",
+                   str(out / str(index)), str(wrapper)]
+        code = subprocess.run(command, cwd=root, check=False).returncode
+        if code != 0:
+            print(f"bash coverage: {relative} failed (exit {code}); coverage was still recorded")
+
+
 _COVERERS = {
     "clojure": _cover_clojure_files,
     "java": _cover_java,
@@ -898,12 +931,13 @@ _COVERERS = {
     "python": _cover_python,
     "rust": _cover_rust,
     "swift": _cover_swift,
+    "bash": _cover_bash,
 }
 
 
 def _cover_present(root: Path, files: list[Path]) -> None:
     languages = _languages_in(files)
-    for language in ("clojure", "java", "go", "typescript", "python", "rust", "swift"):
+    for language in ("clojure", "java", "go", "typescript", "python", "rust", "swift", "bash"):
         if language in languages:
             _COVERERS[language](root, files)
 

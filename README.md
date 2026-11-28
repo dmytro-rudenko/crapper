@@ -1,6 +1,6 @@
 # crapper
 
-CRAP scores for Clojure, Java, Go, TypeScript, Rust, Python, and Swift. One run detects the language of each source file, applies that language's complexity and coverage rules, and writes the snapshot [uml-viewer](https://github.com/unclebob/uml-viewer) already reads.
+CRAP scores for Clojure, Java, Go, TypeScript, Rust, Python, Swift, and Bash. One run detects the language of each source file, applies that language's complexity and coverage rules, and writes the snapshot [uml-viewer](https://github.com/unclebob/uml-viewer) already reads.
 
 The formula is the one from [crap4clj](https://github.com/unclebob/crap4clj), [crap4java](https://github.com/unclebob/crap4java), and [crap4go](https://github.com/unclebob/crap4go):
 
@@ -53,6 +53,7 @@ uml-viewer groups entries by `:namespace` and joins each operation on `:name`. `
 | Rust | `crate::module`, or `crate::module::Type` | the function or method name |
 | Python | the dotted module path, or `module.Class` | the function or method name |
 | Swift | the module, or `Module.Type` | the function, method, initializer, subscript, or property |
+| Bash | the path without extension, `/` replaced by `.` | the function name, or `<main>` for code outside functions |
 
 Rename or move is a new entry. There is no identity matching across runs.
 
@@ -76,6 +77,8 @@ Entries are top-level functions, methods on classes, structs, enums, actors, ext
 
 The namespace is the module, or `Module.Type` for a member (`Module.Outer.Inner` for a nested type, `Module.Array` for an extension). The module is the SwiftPM target whose path contains the file, otherwise the directory under `Sources/`, otherwise the nearest `.xcworkspace`, or an `.xcodeproj` when that directory has no workspace, otherwise the dotted directory path with `src/` removed. uml-viewer groups on that namespace and joins `:name`. mutator uses the same function list, including each entry's byte span, so a nested closure's mutations belong to the enclosing function.
 
+Bash (`.sh`, `.bash`) counts `if`, `elif`, `for`, C-style `for`, `while` and `until`, each `case` item, `?:`, each `&&` / `||` in a command list or a `[[ ]]` test, and `-a` / `-o` inside a test. Every function definition is an entry, and a nested function's decisions are not charged to the enclosing one. Code outside functions is one more entry, `<main>`, that runs from line 1 to the last line and skips the lines of the top-level functions. Its coverage skips those lines too.
+
 ## Coverage commands
 
 By default a run deletes the previous report for each language it is about to measure and regenerates it:
@@ -89,8 +92,9 @@ By default a run deletes the previous report for each language it is about to me
 | Rust | `cargo llvm-cov` or `cargo tarpaulin`, per Cargo package | `target/coverage/rust/lcov.info` |
 | Python | `coverage run` with pytest or unittest, then `coverage lcov` | `target/coverage/python/lcov.info` |
 | Swift | `swift test --enable-code-coverage`, then `llvm-cov export` (JSON by default); or `xcodebuild test -enableCodeCoverage YES` and `xcrun xccov view --report --json` | `target/coverage/swift/**/*.json` |
+| Bash | `kcov --include-path=<root> --exclude-path=<root>/target target/coverage/bash/<n> target/coverage/bash/run-<n>.sh`, for each `*.test.sh`, `*_test.sh`, `test_*.sh` or `.bats` test (kcov from `KCOV`, else `PATH`; `.bats` needs `bats`) | `target/coverage/bash/*/*/cobertura.xml` |
 
-A missing tool or a failed test run scores that language at 0% and still writes the snapshot. Pass `--coverage-command` to replace those defaults with one command of your own. `--no-coverage` is the run that leaves coverage and CRAP as N/A.
+A missing tool or a failed test run scores that language at 0% and still writes the snapshot. Pass `--coverage-command` to replace those defaults with one command of your own. `--no-coverage` is the run that leaves coverage and CRAP as N/A. Without kcov, Bash coverage and CRAP are N/A and the run prints `bash coverage: unavailable (kcov not found)`.
 
 Swift coverage is region coverage. llvm-cov code regions count; branch, gap, skipped, and expansion regions do not. A report with no function regions uses segments that carry a count. An xccov report joins a function on `lineNumber` and uses `coveredLines` / `executableLines`. A path in the report may be absolute; the file is matched by suffix, as the other languages are.
 

@@ -19,6 +19,8 @@ def _coverage(bundle: CoverageBundle | None, function: Function) -> float | None
 
     if bundle is None:
         return None
+    if function.language == "bash" and bundle.bash_unavailable:
+        return None
     found = bundle.percent_for(function)
     if found is None:
         return 0.0

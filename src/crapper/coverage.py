@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from crapper.model import Function
-from crapper.runners import nearest_marker
+from crapper.runners import _within, nearest_marker
 
 _SPAN = re.compile(
     r'<span[^>]*title="(\d+) out of (\d+) forms covered"[^>]*>\s*(\d+)&nbsp;'
@@ -204,12 +204,19 @@ def coverage_percent(covered: int, total: int) -> float:
     return 100.0 * covered / total
 
 
-def percent_for_range(lines: dict[int, tuple[int, int]] | None, start: int, end: int) -> float | None:
+def percent_for_range(
+    lines: dict[int, tuple[int, int]] | None,
+    start: int,
+    end: int,
+    holes: tuple[tuple[int, int], ...] = (),
+) -> float | None:
     if lines is None:
         return None
     covered = 0
     total = 0
     for line in range(start, end + 1):
+        if any(a <= line <= b for a, b in holes):
+            continue
         entry = lines.get(line)
         if entry is None:
             continue
@@ -674,6 +681,9 @@ def _named_percent(bundle, function: Function) -> float | None:
 
 
 def _file_percent(bundle, function: Function) -> float | None:
+    if function.language == "bash":
+        record = _lookup(bundle.cobertura, function.path, bundle.source_parts)
+        return percent_for_range(record, function.start_line, function.end_line, function.holes)
     html = bundle._html_lines(function.path)
     if html is not None:
         return percent_for_range(html, function.start_line, function.end_line)
@@ -774,6 +784,8 @@ class CoverageBundle:
     jacoco: dict[str, list[JacocoMethod]] | None = None
     form_html: dict[str, dict[int, tuple[int, int]]] = field(default_factory=dict)
     swift: dict[str, SwiftFile] = field(default_factory=dict)
+    cobertura: dict[str, FileCoverage] = field(default_factory=dict)
+    bash_unavailable: bool = False
     source_parts: list[tuple[str, ...]] = field(default_factory=list)
     root: Path | None = None
 
@@ -920,6 +932,22 @@ def _merge_swift(root: Path) -> dict[str, SwiftFile]:
     return merged
 
 
+def _merge_cobertura(root: Path) -> dict[str, FileCoverage]:
+    from crapper.cobertura import merge_record, parse_cobertura
+    from crapper.discover import is_test_file, language_of
+
+    merged: dict[str, FileCoverage] = {}
+    for text in _merge_texts(sorted(root.glob("target/coverage/bash/*/*/cobertura.xml"))):
+        for key, record in parse_cobertura(text).items():
+            merge_record(merged.setdefault(key, FileCoverage()), record)
+    target = root / "target"
+    return {
+        key: record
+        for key, record in merged.items()
+        if language_of(Path(key)) == "bash" and not is_test_file(Path(key)) and not _within(Path(key), target)
+    }
+
+
 def load_bundle(root: Path) -> CoverageBundle:
     go_profile = _merge_go(root)
     jacoco = _merge_jacoco(root)
@@ -929,5 +957,7 @@ def load_bundle(root: Path) -> CoverageBundle:
         jacoco=jacoco or None,
         form_html=_merge_forms(root),
         swift=_merge_swift(root),
+        cobertura=_merge_cobertura(root),
+        bash_unavailable=(root / "target" / "coverage" / "bash" / "unavailable").exists(),
         root=root,
     )
