@@ -892,7 +892,10 @@ def _cover_rust(root: Path, files: list[Path]) -> None:
 
 
 def kcov_path() -> str | None:
-    return os.environ.get("KCOV") or shutil.which("kcov")
+    env = os.environ.get("KCOV")
+    if env and os.path.isfile(env) and os.access(env, os.X_OK):
+        return env
+    return shutil.which("kcov")
 
 
 def _cover_bash(root: Path, files: list[Path]) -> None:
@@ -905,7 +908,7 @@ def _cover_bash(root: Path, files: list[Path]) -> None:
         print("bash coverage: unavailable (kcov not found)")
         return
     for index, test in enumerate(bash_tests(root)):
-        relative = test.relative_to(root.resolve()).as_posix()
+        relative = Path(os.path.relpath(test, root.resolve())).as_posix()
         runner = "bash"
         if test.suffix == ".bats":
             if shutil.which("bats") is None:
@@ -918,7 +921,12 @@ def _cover_bash(root: Path, files: list[Path]) -> None:
         command = [kcov, f"--include-path={root.resolve()}",
                    f"--exclude-path={(root / 'target').resolve()}",
                    str(out / str(index)), str(wrapper)]
-        code = subprocess.run(command, cwd=root, check=False).returncode
+        try:
+            code = subprocess.run(command, cwd=root, check=False).returncode
+        except OSError:
+            (out / "unavailable").write_text("kcov not found\n")
+            print("bash coverage: unavailable (kcov not found)")
+            return
         if code != 0:
             print(f"bash coverage: {relative} failed (exit {code}); coverage was still recorded")
 

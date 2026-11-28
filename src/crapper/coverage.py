@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from crapper.model import Function
-from crapper.runners import _within, nearest_marker
+from crapper.runners import _warn, _within, nearest_marker
 
 _SPAN = re.compile(
     r'<span[^>]*title="(\d+) out of (\d+) forms covered"[^>]*>\s*(\d+)&nbsp;'
@@ -937,15 +937,24 @@ def _merge_cobertura(root: Path) -> dict[str, FileCoverage]:
     from crapper.discover import is_test_file, language_of
 
     merged: dict[str, FileCoverage] = {}
-    for text in _merge_texts(sorted(root.glob("target/coverage/bash/*/*/cobertura.xml"))):
-        for key, record in parse_cobertura(text).items():
-            merge_record(merged.setdefault(key, FileCoverage()), record)
-    target = root / "target"
-    return {
-        key: record
-        for key, record in merged.items()
-        if language_of(Path(key)) == "bash" and not is_test_file(Path(key)) and not _within(Path(key), target)
-    }
+    for path in sorted(root.glob("target/coverage/bash/*/*/cobertura.xml")):
+        for text in _merge_texts([path]):
+            try:
+                parsed = parse_cobertura(text)
+            except (ET.ParseError, ValueError) as exc:
+                _warn(f"bash coverage: unreadable {path} ({exc})")
+                continue
+            for key, record in parsed.items():
+                merge_record(merged.setdefault(key, FileCoverage()), record)
+    base = root.resolve()
+    kept: dict[str, FileCoverage] = {}
+    for key, record in merged.items():
+        if not _within(Path(key), base):
+            continue
+        relative = Path(key).resolve().relative_to(base)
+        if language_of(relative) == "bash" and not is_test_file(relative) and relative.parts[0] != "target":
+            kept[key] = record
+    return kept
 
 
 def load_bundle(root: Path) -> CoverageBundle:
