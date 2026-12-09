@@ -691,3 +691,21 @@ def test_python_and_rust_reports_are_created_again(tmp_path, monkeypatch, capsys
 def test_a_successful_custom_coverage_command_is_quiet(tmp_path, capsys):
     assert run_coverage(tmp_path, [], "true") == 0
     assert "exited" not in capsys.readouterr().err
+
+
+def test_missing_vitest_provider_in_pnpm_workspace_reports_setup(tmp_path, monkeypatch, capsys):
+    _write(tmp_path, "pnpm-workspace.yaml", "packages: ['apps/*']\n")
+    app = tmp_path / "apps" / "dashboard"
+    _write(app, "package.json", '{"scripts":{"test":"vitest run"}}\n')
+    _write(app, "node_modules/vitest/package.json", '{"version":"5.0.4"}\n')
+    source = _write(app, "src/app.ts", "export function run() { return true }\n")
+
+    def unexpected_install(command, cwd):
+        pytest.fail(f"Coverage ran a package command in the pnpm workspace: {command}")
+
+    monkeypatch.setattr("crapper.runners.run_shell", unexpected_install)
+    run_coverage(tmp_path, [source], None)
+
+    warning = capsys.readouterr().err
+    assert "@vitest/coverage-v8" in warning
+    assert "pnpm install" in warning
