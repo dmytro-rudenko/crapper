@@ -189,6 +189,12 @@ def _ensure_vitest_coverage(package: Path) -> bool:
 
     if (package / "node_modules" / "@vitest" / "coverage-v8").is_dir():
         return True
+    if nearest_marker(package, "pnpm-workspace.yaml", Path(package.anchor)) is not None:
+        _warn(
+            f"Vitest coverage provider is missing in {package}. "
+            "Declare @vitest/coverage-v8 in the package and run pnpm install from the workspace root."
+        )
+        return False
     version = _vitest_version(package)
     spec = f"@vitest/coverage-v8@{version}" if version else "@vitest/coverage-v8"
     _warn(
